@@ -1,0 +1,26 @@
+# Caddy сам получает и продлевает сертификат Let's Encrypt для {$DOMAIN}
+# и перенаправляет http → https.
+
+{$DOMAIN} {
+	# Вопрос ограничен 1000 символов — большие тела запросов не нужны
+	request_body {
+		max_size 64KB
+	}
+
+	# flush_interval -1: отдавать SSE-поток сразу, без буферизации
+	reverse_proxy api:8000 {
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

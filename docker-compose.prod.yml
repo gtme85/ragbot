@@ -1,0 +1,51 @@
+# Продакшен на VPS: API + Caddy (HTTPS с автоматическим сертификатом Let's Encrypt).
+# Запуск на сервере:  docker compose -f docker-compose.prod.yml up -d --build
+#
+# В .env на сервере, кроме ключей, должно быть:
+#   DOMAIN=1-2-3-4.sslip.io     (IP сервера через дефисы)
+#   APP_ENV=production
+
+services:
+  api:
+    build: .
+    image: ragbot-api:latest
+    container_name: ragbot-api
+    env_file: .env
+    environment:
+      CHUNKS_PATH: /app/data/chunks_full.jsonl
+      VECS_PATH: /app/data/chunk_vecs_full.npy
+    volumes:
+      - ./data:/app/data:ro
+    expose:
+      - "8000"                         # порт виден только Caddy внутри сети Docker, наружу не открыт
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 1g
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  caddy:
+    image: caddy:2
+    container_name: ragbot-caddy
+    ports:
+      - "80:80"                        # нужен Let's Encrypt для проверки домена и редиректа на HTTPS
+      - "443:443"
+      - "443:443/udp"                  # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data               # сертификаты: переживают перезапуск, не выпускаются заново
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy     # трафик пойдёт только когда API загрузил индекс
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  caddy_data:
+  caddy_config:
