@@ -1,0 +1,26 @@
+# Запуск:   docker compose up -d --build
+# Логи:     docker compose logs -f api
+# Статус:   docker compose ps          (колонка STATUS покажет healthy / unhealthy)
+# Стоп:     docker compose down
+
+services:
+  api:
+    build: .
+    image: ragbot-api:latest
+    container_name: ragbot-api
+    env_file: .env                     # ключи OpenRouter, Langfuse, API_KEYS
+    environment:
+      CHUNKS_PATH: /app/data/chunks_full.jsonl
+      VECS_PATH: /app/data/chunk_vecs_full.npy
+    volumes:
+      - ./data:/app/data:ro            # индекс: только чтение, обновляется без пересборки образа
+    ports:
+      - "127.0.0.1:8000:8000"          # наружу не открываем: на VPS трафик пойдёт через Caddy (HTTPS)
+    restart: unless-stopped            # упал или сервер перезагрузился — поднимется сам
+    stop_grace_period: 30s             # время дослать трейсы в Langfuse при остановке
+    mem_limit: 1g                      # индекс ~100 МБ + Python; защита соседних сервисов
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"                # логи не съедят диск на VPS
+        max-file: "3"

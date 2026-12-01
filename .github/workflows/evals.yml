@@ -1,0 +1,64 @@
+# Evals качества: 30 реальных вопросов + 3 не по теме через настоящие модели.
+# Запускается, когда PR меняет логику бота (поиск, промпты, генерация), и вручную.
+# Стоимость одного прогона — около $0.10 (reranker, генерация и судья на Haiku).
+name: Evals
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "evals/**"
+      - "requirements.txt"
+  workflow_dispatch:
+
+concurrency:                       # новый push в тот же PR отменяет старый прогон: не платим дважды
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      API_KEYS: ci-not-used
+      APP_ENV: ci
+      CHUNKS_PATH: data/chunks_full.jsonl
+      VECS_PATH: data/chunk_vecs_full.npy
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download index (GitHub Release "data-v1")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download data-v1 --dir data --pattern "*"
+
+      - name: 1) Retrieval with current code → Hit@5 + frozen contexts
+        run: python -m evals.build_tests
+
+      - name: 2) Generation + LLM judge (Promptfoo)
+        working-directory: evals
+        run: npx --yes promptfoo@0.126.0 eval -c promptfooconfig.yaml --max-concurrency 4 --no-cache -o out/results.json || true
+        # "|| true": Promptfoo возвращает ошибку при любом проваленном тесте,
+        # а решение «зелёный/красный» принимает наш шаг 3 по порогам метрик.
+
+      - name: 3) Check thresholds
+        run: python -m evals.check_results evals/out/results.json
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/out/

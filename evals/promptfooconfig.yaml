@@ -1,0 +1,23 @@
+description: Wix RAG bot — smoke evals (30 real questions + 3 off-topic), run in CI
+
+prompts:
+  - "{{query}}"            # фактический запрос собирает evals/provider.py
+
+providers:
+  - id: file://provider.py
+    label: ragbot
+
+defaultTest:
+  options:
+    provider:              # встроенный провайдер: без лишних Python-процессов
+      id: openrouter:anthropic/claude-haiku-5.5
+      config:
+        omitDefaults: true
+        max_tokens: 2000
+  assert:
+    - type: not-icontains-any
+      value: ["sources provided", "the sources", "source [", "provided sources",
+              "articles i have", "articles i found", "articles provided"]
+      metric: style
+
+tests: file://out/tests.yaml

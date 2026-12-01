@@ -1,0 +1,17 @@
+# В образ попадает только нужное для работы. Секреты и данные — никогда.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+tests/
+scripts/
+.git/
+.github/
+*.zip
+*.json
+*.jsonl
